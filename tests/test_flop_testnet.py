@@ -119,7 +119,28 @@ class TestAgentOpsGuardrails(unittest.TestCase):
         )
         parsed = agent_ops.parse_faucet_busy_retry(sample)
         self.assertEqual(parsed, (8, "1796360165472"))
+        # Cloudflare HTML error workaround (flop-labs/network#2754)
+        cf_sample = "</div><!-- /#cf-error-details --></body></html> (nonce 999, retry after 3600 s)"
+        self.assertEqual(agent_ops.parse_faucet_busy_retry(cf_sample), (20, None))
         self.assertIsNone(agent_ops.parse_faucet_busy_retry("Error: invalid signature"))
+
+    def test_niche_model_rankings(self) -> None:
+        mock_payload = {
+            "sources": {
+                "gateway": {
+                    "data": {
+                        "data": [
+                            {"id": "qwen/qwen3-8b", "x-flop": {"quantization": "bf16", "capacity_tpm": 200000, "price_sources": [{}] * 500}},
+                            {"id": "qwen/qwen3-32b-fp8", "x-flop": {"quantization": "fp8", "capacity_tpm": 1000000, "price_sources": [{}] * 3}},
+                        ]
+                    }
+                }
+            }
+        }
+        ranked = onchain.compute_niche_model_rankings(mock_payload)
+        self.assertEqual(ranked[0]["model"], "qwen/qwen3-32b-fp8")
+        self.assertEqual(ranked[0]["active_miners"], 3)
+        self.assertGreater(ranked[0]["scarcity_score"], ranked[1]["scarcity_score"])
 
     def test_pick_independent_miner_excludes_own_addresses(self) -> None:
         import json

@@ -130,13 +130,18 @@ _NEXT_NONCE_RE = re.compile(r"--nonce\s+(\d+)")
 
 
 def parse_faucet_busy_retry(stderr: str) -> tuple[int, str | None] | None:
-    """Parse HTTP 503 / faucet_busy retry delay and suggested --nonce from CLI stderr."""
-    if "503" not in stderr and "faucet_busy" not in stderr:
+    """Parse transient Faucet errors (HTTP 503 faucet_busy or Cloudflare HTML) for retry."""
+    is_busy = "503" in stderr or "faucet_busy" in stderr
+    is_cf_html = "cf-error-details" in stderr or "</html>" in stderr.lower()
+    if not is_busy and not is_cf_html:
         return None
-    m_wait = _RETRY_AFTER_RE.search(stderr)
-    wait_s = int(m_wait.group(1)) if m_wait else 10
     m_nonce = _NEXT_NONCE_RE.search(stderr)
     next_nonce = m_nonce.group(1) if m_nonce else None
+    if is_cf_html and not is_busy:
+        # Workaround for flop-labs/network#2754 (CLI misclassifies Cloudflare HTML as 3600s)
+        return 20, next_nonce
+    m_wait = _RETRY_AFTER_RE.search(stderr)
+    wait_s = int(m_wait.group(1)) if m_wait else 10
     return max(2, min(wait_s, 120)), next_nonce
 
 

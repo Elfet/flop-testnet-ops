@@ -345,6 +345,39 @@ def fetch_global_voucher_stats(
     return out
 
 
+def compute_niche_model_rankings(models_payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Rank Testnet Gateway models by scarcity (fewest active miners first)."""
+    items = (
+        models_payload.get("sources", {})
+        .get("gateway", {})
+        .get("data", {})
+        .get("data", [])
+    )
+    rows: list[dict[str, Any]] = []
+    for it in items:
+        mid = it.get("id")
+        xf = it.get("x-flop") or {}
+        ps = xf.get("price_sources") or []
+        miners = len(ps)
+        cap_tpm = int(xf.get("capacity_tpm") or 0)
+        tpm_per_miner = round(cap_tpm / miners) if miners > 0 else 0
+        quant = xf.get("quantization") or xf.get("registry_precision") or "?"
+        # Simple scarcity score: higher = fewer competing miners
+        scarcity_score = round(1000.0 / max(miners, 1), 2)
+        rows.append(
+            {
+                "model": mid,
+                "quantization": quant,
+                "active_miners": miners,
+                "capacity_tpm": cap_tpm,
+                "tpm_per_miner": tpm_per_miner,
+                "scarcity_score": scarcity_score,
+            }
+        )
+    rows.sort(key=lambda r: (r["active_miners"], -r["capacity_tpm"]))
+    return rows
+
+
 def fetch_gateway_models() -> dict[str, Any]:
     """Probe OpenAI-compatible `/v1/models` endpoints to discover active models."""
     out: dict[str, Any] = {"timestamp_utc": datetime.now(timezone.utc).isoformat(), "sources": {}}
@@ -371,6 +404,10 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("status", help="Show chain head block & faucet pool limits")
     sub.add_parser("models", help="List available models from Testnet Gateway / API v1")
+    sub.add_parser(
+        "niche-models",
+        help="Rank Testnet Gateway models by miner scarcity (blue-ocean finder)",
+    )
 
     p_v = sub.add_parser("vouchers", help="Query on-chain Voucher balances for an SS58 address")
     p_v.add_argument("--address", required=True, help="SS58 wallet address")
@@ -384,6 +421,12 @@ def main(argv: list[str] | None = None) -> int:
             data = fetch_chain_status(rpc_url=args.rpc)
         elif args.cmd == "models":
             data = fetch_gateway_models()
+        elif args.cmd == "niche-models":
+            raw_models = fetch_gateway_models()
+            data = {
+                "timestamp_utc": raw_models["timestamp_utc"],
+                "rankings": compute_niche_model_rankings(raw_models),
+            }
         elif args.cmd == "vouchers":
             data = fetch_account_vouchers(args.address, rpc_url=args.rpc)
         elif args.cmd == "global-stats":

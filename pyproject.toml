@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flop-testnet-ops"
-version = "0.1.0"
+version = "0.2.0"
 description = "Zero-dependency Python on-chain Voucher reader, Gateway model-supply monitor, and safe Agent CLI ops wrapper for FLOP Network Testnet"
 readme = "README.md"
 requires-python = ">=3.10"
