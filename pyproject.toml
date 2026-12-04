@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flop-testnet-ops"
+version = "0.1.0"
+description = "Zero-dependency Python on-chain Voucher reader, Gateway model-supply monitor, and safe Agent CLI ops wrapper for FLOP Network Testnet"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = []
+
+[project.scripts]
+flop-onchain = "flop_testnet.onchain:main"
+flop-watch = "flop_testnet.testnet_watch:main"
+flop-agent-ops = "flop_testnet.agent_ops:main"
