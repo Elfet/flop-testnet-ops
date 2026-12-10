@@ -500,11 +500,34 @@ def check_miner_endpoint_health(endpoint: str, timeout: float = 5.0) -> tuple[bo
         return False, str(exc)
 
 
+_MODEL_SIZE_RANK = (
+    ("32b", 60),
+    ("30b", 55),
+    ("14b", 40),
+    ("8b", 25),
+    ("7b", 20),
+    ("4b", 10),
+    ("1.7b", 5),
+)
+
+
+def _model_gn_priority(model_id: str) -> int:
+    low = (model_id or "").lower()
+    for token, score in _MODEL_SIZE_RANK:
+        if token in low:
+            return score
+    return 15
+
+
 def discover_healthy_miners(
     max_results: int = 5,
     exclude_addresses: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Fetch community testnet miner endpoints from flop-labs/network#1884 and health-check them."""
+    """Fetch community testnet miner endpoints from flop-labs/network#1884 and health-check them.
+
+    Sorted by model parameter size descending so larger models (higher G_n per token under the
+    Dec 9 `min(escrow, G_n * fixed_price)` voucher rule) are preferred first.
+    """
     excluded = set(exclude_addresses or set())
     for item in os.environ.get("FLOP_MY_MINER_ADDRESSES", "").split(","):
         if item.strip():
@@ -522,6 +545,9 @@ def discover_healthy_miners(
                 continue
             seen.add(key)
             candidates.append(entry)
+
+    # Sort larger models first to maximize G_n processed per FLOP
+    candidates.sort(key=lambda c: _model_gn_priority(c.get("model", "")), reverse=True)
 
     healthy: list[dict[str, Any]] = []
     for cand in candidates:
@@ -649,7 +675,7 @@ def main(argv: list[str] | None = None) -> int:
     p_sr.add_argument("--model", required=True)
     p_sr.add_argument("--prompt", required=True)
     p_sr.add_argument("--max-flop", type=float, default=0.9)
-    p_sr.add_argument("--max-tokens", type=int, default=512)
+    p_sr.add_argument("--max-tokens", type=int, default=4096)
     p_sr.add_argument("--via", choices=["auto", "offer", "force"], default="auto")
     p_sr.add_argument("--dry-run", action="store_true")
     p_sr.set_defaults(func=cmd_session_run)
@@ -673,8 +699,8 @@ def main(argv: list[str] | None = None) -> int:
         "--prompt",
         default="Summarize the key differences between Substrate pallet_assets and pallet_balances in 5 concise bullet points.",
     )
-    p_as.add_argument("--max-flop", type=float, default=0.8)
-    p_as.add_argument("--max-tokens", type=int, default=512)
+    p_as.add_argument("--max-flop", type=float, default=1.0)
+    p_as.add_argument("--max-tokens", type=int, default=4096)
     p_as.add_argument("--via", choices=["auto", "offer", "force"], default="auto")
     p_as.add_argument("--try-miners", type=int, default=3)
     p_as.add_argument("--dry-run", action="store_true")

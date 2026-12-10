@@ -55,7 +55,10 @@ try {
   const ch = chOpt.unwrap().toHuman();
   console.error(`Channel ${channelId} at head=${head}, state=${JSON.stringify(ch.state)}`);
 
-  const tx = api.tx.computeChannel.expireForceOpen(channelId);
+  const isOpen = ch.state === "Open" || (typeof ch.state === "object" && ch.state !== null && "Open" in ch.state);
+  const tx = isOpen
+    ? api.tx.computeChannel.timeout(channelId)
+    : api.tx.computeChannel.expireForceOpen(channelId);
   const result = await new Promise((resolve, reject) => {
     let unsub = null;
     const timer = setTimeout(() => {

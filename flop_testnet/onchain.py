@@ -264,6 +264,23 @@ def rpc_call(
     return body.get("result")
 
 
+def storage_key_next_fee_multiplier() -> str:
+    """Build Substrate storage key for `TransactionPayment::NextFeeMultiplier`."""
+    return "0x" + (twox_128(b"TransactionPayment") + twox_128(b"NextFeeMultiplier")).hex()
+
+
+def fetch_fee_multiplier(rpc_url: str = TESTNET_HTTP_RPC) -> Decimal | None:
+    """Read `TransactionPayment::NextFeeMultiplier` as a ratio (1.0 = baseline)."""
+    raw_hex = rpc_call("state_getStorage", [storage_key_next_fee_multiplier()], rpc_url=rpc_url)
+    if not raw_hex:
+        return None
+    raw = bytes.fromhex(raw_hex.removeprefix("0x"))
+    if len(raw) < 16:
+        return None
+    val = int.from_bytes(raw[:16], "little")
+    return Decimal(val) / (Decimal(10) ** 18)
+
+
 def fetch_chain_status(rpc_url: str = TESTNET_HTTP_RPC) -> dict[str, Any]:
     out: dict[str, Any] = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
